@@ -1,7 +1,7 @@
 -- QUERY 1
 
-SELECT AVG(lap_time), tyre_life, compound, COUNT(*) FROM laps
-WHERE deleted_lap = 0 AND pit_in = 0 AND pit_out = 0 AND track_status = 1 AND compound IS NOT NULL AND compound != 'UNKNOWN'
+SELECT AVG(lap_time), tyre_life, compound, COUNT(*) FROM clean_race_laps
+WHERE compound IS NOT NULL AND compound != ('UNKNOWN' OR 'nan') AND tyre_life IS NOT NULL
 GROUP BY compound, tyre_life
 ;
 
@@ -48,8 +48,8 @@ WHERE session_type IN ('R', 'S');
 
 --QUERY 7
 
-SELECT AVG(sector_time_1),AVG(sector_time_2), AVG(sector_time_3), tyre_life, compound, COUNT(*) FROM laps
-WHERE deleted_lap = 0 AND pit_in = 0 AND pit_out = 0 AND track_status = 1 AND compound IS NOT NULL AND compound != 'UNKNOWN' AND tyre_life > 1
+SELECT AVG(sector_time_1),AVG(sector_time_2), AVG(sector_time_3), tyre_life, compound, COUNT(sector_time_1) AS s1_count, COUNT(sector_time_2) AS s2_count, COUNT(sector_time_3) AS s3_count FROM clean_race_laps
+WHERE compound IS NOT NULL AND compound != 'UNKNOWN' AND tyre_life > 1
 GROUP BY compound, tyre_life
 ;
 
@@ -59,7 +59,7 @@ SELECT
     d1.full_name AS driver1,
     d2.full_name AS driver2,
     ev.season,
-ev.event_name,
+    ev.event_name,
     a1.compound,
     ROUND(a1.avg_lap_time, 3) AS driver1_avg,
     ROUND(a2.avg_lap_time, 3) AS driver2_avg,
@@ -78,23 +78,16 @@ JOIN drivers d2
 JOIN (
     SELECT
         entry_id,
-        l.session_id,
+        crl.session_id,
         compound,
         AVG(lap_time) AS avg_lap_time,
         COUNT(lap_time) AS lap_count
-    FROM laps l
-    JOIN sessions s
-        ON s.session_id = l.session_id
+    FROM clean_race_laps crl
     WHERE compound IS NOT NULL
       AND compound NOT IN ('nan', 'UNKNOWN')
-      AND lap_time IS NOT NULL
-      AND deleted_lap = 0
-      AND pit_in = 0
-      AND pit_out = 0
-      AND s.session_type = 'R'
     GROUP BY
         entry_id,
-        l.session_id,
+        crl.session_id,
         compound
 ) AS a1
 ON a1.entry_id = e1.entry_id
@@ -105,23 +98,16 @@ JOIN events ev
 JOIN (
     SELECT
         entry_id,
-        l.session_id,
+        crl.session_id,
         compound,
         AVG(lap_time) AS avg_lap_time,
         COUNT(lap_time) AS lap_count
-    FROM laps l
-    JOIN sessions s
-        ON s.session_id = l.session_id
+    FROM clean_race_laps crl
     WHERE compound IS NOT NULL
       AND compound NOT IN ('nan', 'UNKNOWN')
-      AND lap_time IS NOT NULL
-      AND deleted_lap = 0
-      AND pit_in = 0
-      AND pit_out = 0
-      AND s.session_type = 'R'
     GROUP BY
         entry_id,
-        l.session_id,
+        crl.session_id,
         compound
 ) AS a2
 ON a2.entry_id = e2.entry_id
@@ -168,43 +154,3 @@ GROUP BY
     weather_summary.avg_wind,
     r.finish_position
 ;
-
---QUERY 8
-
-INSERT INTO circuits (name, country)
-VALUES ('Example Circuit', 'Armenia');
-INSERT INTO events (circuit_id, date, season, event_name)
-SELECT circuit_id, '2026-10-25', '2026', 'Armenian Grand Prix'
-FROM circuits WHERE name = 'Example Circuit';
-INSERT INTO sessions (event_id, session_date, session_type)
-SELECT event_id, '2026-10-25', 'R'
-FROM events WHERE event_name = 'Armenian Grand Prix';
-INSERT INTO weather (session_id, time_seconds, air_temp, wind_speed, wind_direction, rain, track_temp, humidity)
-VALUES (last_insert_rowid(), 0, 22.0, 2.5, 180, 0, 31.0, 55);
-INSERT INTO results (entry_id, session_id, finish_position, grid_position, points, status)
-SELECT
-    e.entry_id,
-    s.session_id,
-    1,
-    1,
-    25, 
-    'Finished'
-FROM sessions s
-JOIN events ev ON ev.event_id = s.event_id
-JOIN drivers d ON d.abbreviation = 'VER'
-JOIN entries e ON e.driver_id = d.id AND e.season = '2026'
-WHERE ev.event_name = 'Armenian Grand Prix';
-
---QUERY 9
-
-UPDATE results
-SET
-    finish_position = 5,
-    points = 10
-WHERE result_id = 99902;
-
---QUERY 10
-DELETE FROM laps
-WHERE lap_id NOT IN (
-    SELECT MIN(lap_id) FROM laps GROUP BY entry_id, session_id, lap_number
-);

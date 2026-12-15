@@ -130,3 +130,9 @@ SELECT
     MAX(lap_number) AS end_lap
 FROM laps
 GROUP BY session_id, entry_id, stint, compound;
+
+CREATE VIEW "clean_race_laps" AS
+SELECT
+    l.* FROM sessions s
+    JOIN laps l ON s.session_id = l.session_id
+    WHERE s.session_type = 'R' AND l.track_status='1'AND l.pit_out = 0 AND l.pit_in = 0 AND l.deleted_lap = 0 AND l.lap_time IS NOT NULL AND l.lap_number > 1;

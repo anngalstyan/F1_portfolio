@@ -1,5 +1,74 @@
 # Formula 1 Race Data Analysis Database
 
+## Quickstart
+
+Build `bahrain.db`, a SQLite database containing the race and qualifying sessions from the 2025 Bahrain Grand Prix.
+
+### Prerequisites
+
+You’ll need Python, pandas, FastF1, and the `sqlite3` command-line tool.
+
+I verified this build with FastF1 3.6.1 using existing Bahrain race and qualifying cache files under `cs50_final_project/data/raw/cache/`. The cache files are not included in this repository. The walkthrough below assumes those files are already in place.
+
+### 1. Create the staging database
+
+Run these commands from the root of the `F1_portfolio` repository. Keep the same terminal session for the remaining steps so `$run_dir` stays available.
+
+```bash
+run_dir=$(mktemp -d)
+
+python cs50_final_project/src/ingest.py \
+  --year 2025 \
+  --event "Bahrain Grand Prix" \
+  --staging-db "$run_dir/scratch.db"
+```
+
+The script loads the race (`R`) and qualifying (`Q`) data into `scratch.db`. It stops if the staging file already exists. To repeat the build, start with a new temporary directory.
+
+### 2. Build the final database
+
+```bash
+project_sql="$PWD/cs50_final_project/sql"
+
+(
+  cd "$run_dir" &&
+  sqlite3 -bail bahrain.db < "$project_sql/schema.sql" &&
+  sqlite3 -bail bahrain.db < "$project_sql/load.sql"
+)
+```
+
+`schema.sql` creates the final tables, and `load.sql` populates them from staging. The commands run inside `$run_dir` because `load.sql` looks for `scratch.db` in SQLite’s working directory.
+
+### 3. Verify the build
+
+Open the final database in read-only mode:
+
+```bash
+sqlite3 -readonly -header -column "$run_dir/bahrain.db"
+```
+
+At the `sqlite>` prompt, run:
+
+```sql
+PRAGMA integrity_check;
+PRAGMA foreign_key_check;
+
+SELECT s.session_type, COUNT(*) AS lap_count
+FROM laps AS l
+JOIN sessions AS s ON l.session_id = s.session_id
+GROUP BY s.session_type
+ORDER BY s.session_type;
+```
+
+The integrity check should return `ok`, and the foreign-key check should return no rows. The lap counts should match the staging data:
+
+| Session | Laps |
+| --- | ---: |
+| Qualifying (`Q`) | 277 |
+| Race (`R`) | 1,128 |
+
+Type `.quit` to exit SQLite. The verified database is at `$run_dir/bahrain.db`.
+
 ## Scope
 
 ### What is the purpose of the database?
@@ -78,6 +147,13 @@ The stints view (see Entities) avoids storing derived data: stint boundaries and
 
 * Rain is binary, not continuous. weather.rain records whether rain was falling (0/1), not its intensity, so a light drizzle and a downpour are indistinguishable in this database.
 * Stint sequences can overstate the number of tyre changes. FastF1's stint counter can increment without an actual tyre change, for example during a red flag. A sequence derived from stints may show more entries than the driver's real number of pit stops. Verified directly: one entry (session 1, entry 1) shows four consecutive INTERMEDIATE stints (stints 1-4) before changing to HARD, then back to INTERMEDIATE, six stint numbers for what was really only two genuine tyre changes.
+- **Stint sequences show the recorded compound for each stint.** In one wet race, a driver recorded six stints (`INTERMEDIATE → INTERMEDIATE → INTERMEDIATE → INTERMEDIATE → HARD → INTERMEDIATE`). All five stint changes aligned with pit-in and pit-out flags, but only two changes involved a different compound. The data cannot tell us whether a pit visit on the same compound involved fitting another set of tyres.
+
+## Example finding
+
+In the 2025 Bahrain Grand Prix, Alex Albon averaged **98.132 seconds across 22 clean laps** on medium tyres. His teammate Carlos Sainz averaged **98.711 seconds across 16 clean laps** on the same compound. Albon’s average was **0.579 seconds per lap faster** in this sample.
+
+The comparison uses green-flag race laps and excludes the opening lap, pit-in and pit-out laps, and deleted laps. The two drivers’ laps can still differ in tyre age, traffic, and stage of the race, so the result describes the observed pace gap under those filters.
 * sector_time_1 is unreliable at the start of a stint. On the first lap of a stint (tyre_life = 1), sector 1 timing is frequently missing: for the HARD compound, only 8 of 51 qualifying laps at tyre_life = 1 have a sector_time_1 value, versus 609 of 609 at tyre_life = 10, since there is no clean timing reference after a standing start or pit exit. Query 7 excludes tyre_life = 1 for this reason.
 * session_date reflects the event's date, not each session's own date. All sessions within one event weekend (R, Q, S, SQ) share the single date captured for the event, rather than each session's actual calendar date, since per-session dates were not captured during ingestion.
 * No race control message content. Only the structured flags FastF1 derives from race control messages (lap deletions, corrected stint data) are stored; the messages themselves, driver penalties under investigation, safety car reasons, and similar, are not retained.

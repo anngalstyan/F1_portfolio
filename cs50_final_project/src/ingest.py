@@ -1,13 +1,12 @@
 import sqlite3
 from pathlib import Path
-
+import argparse
 import pandas as pd
 import fastf1
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data" / "raw" / "cache"
-CACHE.mkdir(parents=True, exist_ok=True)
-fastf1.Cache.enable_cache(str(CACHE))
+
 
 def secs(s):
     return s.dt.total_seconds()
@@ -79,7 +78,10 @@ def prep_event(s, race_id, event_name, year):
 
 def session_codes_for(year, event):
     sched = fastf1.get_event_schedule(year)
-    row = sched[sched["EventName"] == event].iloc[0]
+    matches = sched[sched["EventName"] == event]
+    if matches.empty:
+        raise ValueError(f"No event named {event} was added to the {year} season")
+    row = matches.iloc[0]
     if row["EventFormat"] == "conventional":
         return ["R", "Q"]
     else:
@@ -103,55 +105,33 @@ def get_completed_events(year):
     return completed
 
 if __name__ == "__main__":
-    DB_DIR = ROOT / "db"
-    DB_DIR.mkdir(exist_ok=True)
-    conn = sqlite3.connect(DB_DIR / "scratch.db")
-
-    
-
-    #races = [(2025, "Italian Grand Prix"), (2025, "Singapore Grand Prix"), (2025, "Belgian Grand Prix")]
-
-   # for year, event in races:
-    #    for code in session_codes_for(year, event):
-     #       try:
-      #          print(f"loading {year} {event} {code}...")
-       #         load_session(conn, year, event, code)
-        #        conn.commit()
-         ##      print(f"  failed: {code} — {e}")
-
-    years = [2025, 2026]
-
-for year in years:
-
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--year", required=True, type=int)
+    parser.add_argument("--event", required=True)
+    parser.add_argument("--staging-db",required=True, type=Path)
+    args = parser.parse_args()
+    CACHE.mkdir(parents=True, exist_ok=True)
+    fastf1.Cache.enable_cache(str(CACHE))
+    staging_path = args.staging_db
+    if staging_path.exists():
+        raise SystemExit(f"{staging_path} Already exists")
+    year = args.year
+    event = args.event
     try:
-        schedule = get_completed_events(year)
-    except Exception as e:
-        print(f"Could not load {year} schedule: {e}")
-        continue
+        codes = session_codes_for(year, event)
+    except ValueError as exc:
+        raise SystemExit(str(exc))
+    staging_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(staging_path)
 
-    for _, event_row in schedule.iterrows():
+    for code in codes:
 
-        event = event_row["EventName"]
-        event_format = event_row["EventFormat"]
+        print(code)
+        load_session(
+                        conn,
+                        year,
+                        event,
+                        code
+                    )
 
-        if event_format == "conventional":
-            codes = ["R", "Q"]
-        else:
-            codes = ["R", "Q", "S", "SQ"]
-
-        for code in codes:
-
-            try:
-                print(f"loading {year} {event} {code}...")
-
-                load_session(
-                    conn,
-                    year,
-                    event,
-                    code
-                )
-
-                conn.commit()
-
-            except Exception as e:
-                print(f"  failed: {year} {event} {code} — {e}")
+        conn.commit()
