@@ -1,6 +1,6 @@
 import sqlite3
 from pathlib import Path
-
+import argparse
 import pandas as pd
 import fastf1
 
@@ -78,7 +78,10 @@ def prep_event(s, race_id, event_name, year):
 
 def session_codes_for(year, event):
     sched = fastf1.get_event_schedule(year)
-    row = sched[sched["EventName"] == event].iloc[0]
+    matches = sched[sched["EventName"] == event]
+    if matches.empty:
+        raise ValueError(f"No event named {event} was added to the {year} season")
+    row = matches.iloc[0]
     if row["EventFormat"] == "conventional":
         return ["R", "Q"]
     else:
@@ -102,19 +105,25 @@ def get_completed_events(year):
     return completed
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--year", required=True, type=int)
+    parser.add_argument("--event", required=True)
+    parser.add_argument("--staging-db",required=True, type=Path)
+    args = parser.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
     fastf1.Cache.enable_cache(str(CACHE))
-    DB_DIR = ROOT / "db"
-    staging_path = DB_DIR / "bahrain-test" / "scratch.db"
+    staging_path = args.staging_db
     if staging_path.exists():
         raise SystemExit(f"{staging_path} Already exists")
+    year = args.year
+    event = args.event
+    try:
+        codes = session_codes_for(year, event)
+    except ValueError as exc:
+        raise SystemExit(str(exc))
     staging_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(staging_path)
 
-
-    year = 2025
-    event = "Bahrain Grand Prix"
-    codes = session_codes_for(year, event)
     for code in codes:
 
         print(code)
