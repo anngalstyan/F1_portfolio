@@ -6,8 +6,7 @@ import fastf1
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data" / "raw" / "cache"
-CACHE.mkdir(parents=True, exist_ok=True)
-fastf1.Cache.enable_cache(str(CACHE))
+
 
 def secs(s):
     return s.dt.total_seconds()
@@ -103,55 +102,27 @@ def get_completed_events(year):
     return completed
 
 if __name__ == "__main__":
+    CACHE.mkdir(parents=True, exist_ok=True)
+    fastf1.Cache.enable_cache(str(CACHE))
     DB_DIR = ROOT / "db"
-    DB_DIR.mkdir(exist_ok=True)
-    conn = sqlite3.connect(DB_DIR / "scratch.db")
+    staging_path = DB_DIR / "bahrain-test" / "scratch.db"
+    if staging_path.exists():
+        raise SystemExit(f"{staging_path} Already exists")
+    staging_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(staging_path)
 
-    
 
-    #races = [(2025, "Italian Grand Prix"), (2025, "Singapore Grand Prix"), (2025, "Belgian Grand Prix")]
+    year = 2025
+    event = "Bahrain Grand Prix"
+    codes = session_codes_for(year, event)
+    for code in codes:
 
-   # for year, event in races:
-    #    for code in session_codes_for(year, event):
-     #       try:
-      #          print(f"loading {year} {event} {code}...")
-       #         load_session(conn, year, event, code)
-        #        conn.commit()
-         ##      print(f"  failed: {code} — {e}")
+        print(code)
+        load_session(
+                        conn,
+                        year,
+                        event,
+                        code
+                    )
 
-    years = [2025, 2026]
-
-for year in years:
-
-    try:
-        schedule = get_completed_events(year)
-    except Exception as e:
-        print(f"Could not load {year} schedule: {e}")
-        continue
-
-    for _, event_row in schedule.iterrows():
-
-        event = event_row["EventName"]
-        event_format = event_row["EventFormat"]
-
-        if event_format == "conventional":
-            codes = ["R", "Q"]
-        else:
-            codes = ["R", "Q", "S", "SQ"]
-
-        for code in codes:
-
-            try:
-                print(f"loading {year} {event} {code}...")
-
-                load_session(
-                    conn,
-                    year,
-                    event,
-                    code
-                )
-
-                conn.commit()
-
-            except Exception as e:
-                print(f"  failed: {year} {event} {code} — {e}")
+        conn.commit()
