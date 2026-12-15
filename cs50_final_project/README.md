@@ -147,6 +147,13 @@ The stints view (see Entities) avoids storing derived data: stint boundaries and
 
 * Rain is binary, not continuous. weather.rain records whether rain was falling (0/1), not its intensity, so a light drizzle and a downpour are indistinguishable in this database.
 * Stint sequences can overstate the number of tyre changes. FastF1's stint counter can increment without an actual tyre change, for example during a red flag. A sequence derived from stints may show more entries than the driver's real number of pit stops. Verified directly: one entry (session 1, entry 1) shows four consecutive INTERMEDIATE stints (stints 1-4) before changing to HARD, then back to INTERMEDIATE, six stint numbers for what was really only two genuine tyre changes.
+- **Stint sequences show the recorded compound for each stint.** In one wet race, a driver recorded six stints (`INTERMEDIATE → INTERMEDIATE → INTERMEDIATE → INTERMEDIATE → HARD → INTERMEDIATE`). All five stint changes aligned with pit-in and pit-out flags, but only two changes involved a different compound. The data cannot tell us whether a pit visit on the same compound involved fitting another set of tyres.
+
+## Example finding
+
+In the 2025 Bahrain Grand Prix, Alex Albon averaged **98.132 seconds across 22 clean laps** on medium tyres. His teammate Carlos Sainz averaged **98.711 seconds across 16 clean laps** on the same compound. Albon’s average was **0.579 seconds per lap faster** in this sample.
+
+The comparison uses green-flag race laps and excludes the opening lap, pit-in and pit-out laps, and deleted laps. The two drivers’ laps can still differ in tyre age, traffic, and stage of the race, so the result describes the observed pace gap under those filters.
 * sector_time_1 is unreliable at the start of a stint. On the first lap of a stint (tyre_life = 1), sector 1 timing is frequently missing: for the HARD compound, only 8 of 51 qualifying laps at tyre_life = 1 have a sector_time_1 value, versus 609 of 609 at tyre_life = 10, since there is no clean timing reference after a standing start or pit exit. Query 7 excludes tyre_life = 1 for this reason.
 * session_date reflects the event's date, not each session's own date. All sessions within one event weekend (R, Q, S, SQ) share the single date captured for the event, rather than each session's actual calendar date, since per-session dates were not captured during ingestion.
 * No race control message content. Only the structured flags FastF1 derives from race control messages (lap deletions, corrected stint data) are stored; the messages themselves, driver penalties under investigation, safety car reasons, and similar, are not retained.
