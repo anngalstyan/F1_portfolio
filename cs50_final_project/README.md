@@ -1,5 +1,74 @@
 # Formula 1 Race Data Analysis Database
 
+## Quickstart
+
+Build `bahrain.db`, a SQLite database containing the race and qualifying sessions from the 2025 Bahrain Grand Prix.
+
+### Prerequisites
+
+You’ll need Python, pandas, FastF1, and the `sqlite3` command-line tool.
+
+I verified this build with FastF1 3.6.1 using existing Bahrain race and qualifying cache files under `cs50_final_project/data/raw/cache/`. The cache files are not included in this repository. The walkthrough below assumes those files are already in place.
+
+### 1. Create the staging database
+
+Run these commands from the root of the `F1_portfolio` repository. Keep the same terminal session for the remaining steps so `$run_dir` stays available.
+
+```bash
+run_dir=$(mktemp -d)
+
+python cs50_final_project/src/ingest.py \
+  --year 2025 \
+  --event "Bahrain Grand Prix" \
+  --staging-db "$run_dir/scratch.db"
+```
+
+The script loads the race (`R`) and qualifying (`Q`) data into `scratch.db`. It stops if the staging file already exists. To repeat the build, start with a new temporary directory.
+
+### 2. Build the final database
+
+```bash
+project_sql="$PWD/cs50_final_project/sql"
+
+(
+  cd "$run_dir" &&
+  sqlite3 -bail bahrain.db < "$project_sql/schema.sql" &&
+  sqlite3 -bail bahrain.db < "$project_sql/load.sql"
+)
+```
+
+`schema.sql` creates the final tables, and `load.sql` populates them from staging. The commands run inside `$run_dir` because `load.sql` looks for `scratch.db` in SQLite’s working directory.
+
+### 3. Verify the build
+
+Open the final database in read-only mode:
+
+```bash
+sqlite3 -readonly -header -column "$run_dir/bahrain.db"
+```
+
+At the `sqlite>` prompt, run:
+
+```sql
+PRAGMA integrity_check;
+PRAGMA foreign_key_check;
+
+SELECT s.session_type, COUNT(*) AS lap_count
+FROM laps AS l
+JOIN sessions AS s ON l.session_id = s.session_id
+GROUP BY s.session_type
+ORDER BY s.session_type;
+```
+
+The integrity check should return `ok`, and the foreign-key check should return no rows. The lap counts should match the staging data:
+
+| Session | Laps |
+| --- | ---: |
+| Qualifying (`Q`) | 277 |
+| Race (`R`) | 1,128 |
+
+Type `.quit` to exit SQLite. The verified database is at `$run_dir/bahrain.db`.
+
 ## Scope
 
 ### What is the purpose of the database?
