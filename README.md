@@ -1,8 +1,3 @@
-# F1 Portfolio
-
-Projects exploring Formula 1 race strategy through data,
-built as I work towards a career as a race strategist.
-
 ## Projects
 
 | Project | What it does | Status |
